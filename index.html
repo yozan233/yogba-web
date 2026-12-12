@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="悠GBA 网页版无需安装，打开浏览器就能玩 GBA、GB 和 GBC 游戏。支持触屏和键盘操作、即时存档，倍速游玩时也可保持音频原速。">
+  <link rel="icon" type="image/x-icon" sizes="16x16" href="./img/favicon.ico?v=cb0f0a1fdab064e4">
+  <title>悠GBA</title>
+  <script src="./js/appearance.js?v=cb0f0a1fdab064e4"></script>
+  <link rel="stylesheet" href="./css/style.css?v=cb0f0a1fdab064e4">
+  <script type="importmap">{"imports": {"./js/app.js": "./js/app.js?v=cb0f0a1fdab064e4", "./js/appearance.js": "./js/appearance.js?v=cb0f0a1fdab064e4", "./js/archive-rom.js": "./js/archive-rom.js?v=cb0f0a1fdab064e4", "./js/archive/arc-lib.js": "./js/archive/arc-lib.js?v=cb0f0a1fdab064e4", "./js/archive/rom-worker.js": "./js/archive/rom-worker.js?v=cb0f0a1fdab064e4", "./js/cheats.js": "./js/cheats.js?v=cb0f0a1fdab064e4", "./js/pixel-presenter.js": "./js/pixel-presenter.js?v=cb0f0a1fdab064e4", "./js/save-files.js": "./js/save-files.js?v=cb0f0a1fdab064e4", "./js/save-import.js": "./js/save-import.js?v=cb0f0a1fdab064e4", "./js/save-slots.js": "./js/save-slots.js?v=cb0f0a1fdab064e4", "./js/touch-layout.js": "./js/touch-layout.js?v=cb0f0a1fdab064e4", "./mgba/engine-specs.js": "./mgba/engine-specs.js?v=cb0f0a1fdab064e4", "./mgba/mgba.config.js": "./mgba/mgba.config.js?v=cb0f0a1fdab064e4", "./mgba/mgba.core.js": "./mgba/mgba.core.js?v=cb0f0a1fdab064e4", "./mgba/mgba.js": "./mgba/mgba.js?v=cb0f0a1fdab064e4", "./mgba/mgba.manifest.js": "./mgba/mgba.manifest.js?v=cb0f0a1fdab064e4", "./mgba/mgba.options.js": "./mgba/mgba.options.js?v=cb0f0a1fdab064e4", "./mgba/mgba.zip.js": "./mgba/mgba.zip.js?v=cb0f0a1fdab064e4"}}</script>
+  <script type="module" src="./js/app.js?v=cb0f0a1fdab064e4"></script>
+</head>
+<body>
+  <header class="header">
+    <h1 id="game-title">悠GBA</h1>
+    <button id="load-game" type="button" aria-haspopup="menu" aria-controls="load-source-menu" aria-expanded="false">载入游戏</button>
+  </header>
+  <main class="shell">
+    <section class="panel player" aria-label="游戏画面">
+      <div class="player-top">
+        <div class="buttons">
+          <button id="start" class="primary" type="button">开始</button>
+          <div class="speed-control">
+            <button id="speed" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="speed-menu" disabled>倍速 <span id="speed-value">1x</span><span class="speed-chevron" aria-hidden="true"></span></button>
+            <div id="speed-menu" role="menu" aria-labelledby="speed" hidden>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-speed="0.2">0.2x</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-speed="0.5">0.5x</button>
+              <button type="button" role="menuitemradio" aria-checked="true" tabindex="-1" data-speed="1">1x</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-speed="1.5">1.5x</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-speed="2">2x</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-speed="3">3x</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-speed="4">4x</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-speed="5">5x</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-speed="6">6x</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-speed="unlimited">不限制</button>
+            </div>
+          </div>
+          <button id="fullscreen" type="button" aria-pressed="false">全屏</button>
+          <button id="mobile-menu-toggle" type="button" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false">菜单</button>
+        </div>
+      </div>
+      <div class="player-status">
+        <p id="status" role="status" aria-live="polite">选择游戏文件或链接，即可开玩。</p>
+        <div id="fps-slot"><button id="fps" type="button" title="点击显示实际倍速" aria-label="显示实际倍速" aria-pressed="false" hidden></button></div>
+      </div>
+      <div class="screen">
+        <canvas id="canvas" width="240" height="160" tabindex="0" aria-label="游戏画面"></canvas>
+        <div id="idle-screen" class="idle-screen" hidden>
+          <img id="idle-badge" alt="">
+        </div>
+        <button id="fullscreen-menu-toggle" type="button" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false">菜单</button>
+        <button id="fullscreen-load-game" class="primary" type="button" aria-haspopup="menu" aria-controls="load-source-menu" aria-expanded="false">载入游戏</button>
+        <button id="enable-audio" type="button" class="primary" hidden>开启声音</button>
+      </div>
+
+      <div id="touch-pad" class="touch-pad touch-layout" aria-label="GBA 触屏按键" data-pad>
+        <div class="shoulder">
+          <button class="shoulder-key" type="button" data-control="l" data-layout-key="l" aria-label="L 键">L</button>
+          <button id="touch-menu-toggle" data-layout-key="menu" type="button" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false">菜单</button>
+          <button class="shoulder-key" type="button" data-control="r" data-layout-key="r" aria-label="R 键">R</button>
+        </div>
+        <div class="pad-main">
+          <div class="dpad" data-layout-key="dpad" aria-label="方向键">
+            <button class="dpad-key up" type="button" data-control="up" aria-label="上">▲</button>
+            <button class="dpad-key left" type="button" data-control="left" aria-label="左">◀</button>
+            <span class="dpad-center" aria-hidden="true"></span>
+            <button class="dpad-key right" type="button" data-control="right" aria-label="右">▶</button>
+            <button class="dpad-key down" type="button" data-control="down" aria-label="下">▼</button>
+          </div>
+          <div class="ab-buttons">
+            <button class="ab-key b-key" type="button" data-control="b" data-layout-key="b">B</button>
+            <button class="ab-key a-key" type="button" data-control="a" data-layout-key="a">A</button>
+          </div>
+        </div>
+        <div class="system-buttons">
+          <button type="button" data-control="select" data-layout-key="select">SELECT</button>
+          <button type="button" data-control="start" data-layout-key="start">START</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="mobile-menu" aria-labelledby="mobile-menu-title">
+    <div class="save-header">
+      <h2 id="mobile-menu-title">游戏菜单</h2>
+      <button id="mobile-menu-close" class="dialog-close-icon" type="button" aria-label="关闭菜单" title="关闭菜单" autofocus></button>
+    </div>
+    <div class="mobile-menu-actions">
+      <button id="save" type="button" data-close-menu disabled>即时存档</button>
+      <div id="fullscreen-actions" hidden></div>
+      <button id="cheat-menu" type="button" aria-haspopup="dialog" aria-controls="cheat-dialog" disabled>作弊</button>
+      <button id="reset" type="button" data-close-menu disabled>重置游戏</button>
+      <button id="keep-audio-speed" type="button" aria-pressed="true" title="加速时让兼容游戏的背景音乐保持原速" disabled>
+        保持音频速度
+        <span class="round-check-icon" aria-hidden="true"></span>
+      </button>
+      <button id="control-mode" type="button">控件模式：<span id="control-mode-value" aria-live="polite">自动</span></button>
+      <button id="key-settings" type="button" data-close-menu>键盘设置</button>
+      <button id="touch-settings" type="button" data-close-menu aria-haspopup="dialog" aria-controls="touch-editor">触控设置</button>
+      <button id="save-import" type="button" data-close-menu disabled>导入存档</button>
+      <button id="save-export" type="button" data-close-menu disabled>导出存档</button>
+    </div>
+  </dialog>
+
+  <dialog id="touch-editor" aria-labelledby="touch-editor-title">
+    <header class="touch-editor-header">
+      <strong id="touch-editor-title">触控设置</strong>
+      <span data-touch-orientation></span>
+    </header>
+    <div class="touch-editor-preview">
+      <div class="touch-editor-stage">
+        <div class="touch-editor-frame" aria-hidden="true">
+          <canvas></canvas>
+          <div class="touch-editor-idle"><img alt=""></div>
+        </div>
+        <div class="touch-editor-grid" aria-hidden="true"></div>
+        <div class="touch-editor-selection" aria-hidden="true" hidden></div>
+      </div>
+    </div>
+    <footer class="touch-editor-toolbar">
+      <div class="touch-editor-tools">
+        <span data-touch-selection aria-live="polite"></span>
+        <button type="button" data-touch-shrink>缩小</button>
+        <button type="button" data-touch-grow>放大</button>
+        <button type="button" data-touch-default>默认尺寸</button>
+      </div>
+      <div class="touch-editor-actions">
+        <button type="button" data-touch-reset>恢复当前默认布局</button>
+        <button type="button" data-touch-cancel autofocus>取消</button>
+        <button type="button" class="primary" data-touch-save>保存</button>
+      </div>
+      <div class="touch-editor-discard" hidden>
+        <span>放弃未保存的修改？</span>
+        <button type="button" data-touch-back>继续编辑</button>
+        <button type="button" data-touch-discard>放弃修改</button>
+      </div>
+      <span role="status" data-touch-message></span>
+    </footer>
+  </dialog>
+
+  <div id="load-source-menu" role="menu" aria-label="载入游戏" hidden>
+    <button id="choose-game-file" type="button" role="menuitem" tabindex="-1">选择游戏文件</button>
+    <button id="choose-game-link" type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog" aria-controls="load-link-dialog">从链接导入</button>
+  </div>
+
+  <dialog id="load-link-dialog" aria-labelledby="load-link-title" aria-describedby="load-link-support">
+    <div class="save-header">
+      <h2 id="load-link-title">从链接导入</h2>
+      <button id="load-link-close" class="dialog-close-icon" type="button" aria-label="关闭" title="关闭" autofocus></button>
+    </div>
+    <div class="dialog-scroll">
+      <p id="load-link-support" class="muted">支持直链，以及蓝奏云、小飞机盘的单文件分享。</p>
+      <form id="load-link-form" method="dialog" autocomplete="off">
+        <label for="load-link-url">链接：</label>
+        <input id="load-link-url" type="url" inputmode="url" placeholder="https://" autocapitalize="none" spellcheck="false" required>
+        <label for="load-link-password">密码：</label>
+        <input id="load-link-password" type="text" placeholder="分享提取码（选填）" autocomplete="off">
+        <div class="load-link-actions">
+          <span id="load-link-note" class="muted" role="status"></span>
+          <button type="submit" class="primary">导入</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="cheat-dialog" aria-labelledby="cheat-title">
+    <div class="save-header">
+      <h2 id="cheat-title">作弊</h2>
+      <button id="cheat-close" class="dialog-close-icon" type="button" aria-label="关闭" autofocus></button>
+    </div>
+    <div class="dialog-scroll">
+      <ul id="cheat-list"></ul>
+      <button id="cheat-new" type="button" class="primary">新增作弊码</button>
+      <form id="cheat-form" hidden>
+        <label for="cheat-name">名称</label>
+        <input id="cheat-name" type="text" maxlength="80" placeholder="未设置">
+        <label for="cheat-type-toggle">类型</label>
+        <div class="cheat-type-control">
+          <input id="cheat-type" type="hidden" value="auto">
+          <button id="cheat-type-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="cheat-type-menu">
+            <span id="cheat-type-label">自动检测</span><span class="speed-chevron" aria-hidden="true"></span>
+          </button>
+          <div id="cheat-type-menu" role="menu" aria-label="作弊码类型" hidden>
+            <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-type="auto">自动检测</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-system="gb" data-type="gs" hidden>GameShark</button>
+              <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-system="gb" data-type="genie" hidden>Game Genie</button>
+            <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-system="gba" data-type="gs1">金手指 v1/v2</button>
+            <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-system="gba" data-type="gs3">金手指 v3 (动作回放)</button>
+            <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-system="gba" data-type="cb">代码断路器</button>
+            <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-system="gba" data-type="raw">原始代码</button>
+          </div>
+        </div>
+        <label for="cheat-code">代码</label>
+        <textarea id="cheat-code" rows="5" maxlength="6400" spellcheck="false" autocapitalize="characters" required></textarea>
+        <p id="cheat-note" class="hint" aria-live="polite"></p>
+        <span id="cheat-note-position" hidden></span>
+        <div class="buttons">
+          <button id="cheat-cancel" type="button">取消</button>
+          <button type="submit" class="primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="save-dialog" aria-labelledby="save-title">
+    <div class="save-header">
+      <h2 id="save-title">即时存档</h2>
+      <button id="save-close" class="dialog-close-icon" type="button" aria-label="关闭" title="关闭"></button>
+    </div>
+    <div data-slots class="save-grid dialog-scroll"></div>
+  </dialog>
+
+  <dialog id="key-dialog" aria-labelledby="key-title">
+    <div class="save-header">
+      <h2 id="key-title">键盘设置</h2>
+      <button id="key-close-icon" class="dialog-close-icon" type="button" aria-label="关闭" title="关闭"></button>
+    </div>
+    <div class="dialog-scroll">
+      <p class="muted">点击要修改的游戏按键，再按下键盘上的目标键。修改仅保存在当前浏览器。</p>
+      <div id="key-grid" class="key-grid">
+        <button type="button" data-map="up">上 <kbd></kbd></button>
+        <button type="button" data-map="down">下 <kbd></kbd></button>
+        <button type="button" data-map="left">左 <kbd></kbd></button>
+        <button type="button" data-map="right">右 <kbd></kbd></button>
+        <button type="button" data-map="a">A <kbd></kbd></button>
+        <button type="button" data-map="b">B <kbd></kbd></button>
+        <button type="button" data-map="l">L <kbd></kbd></button>
+        <button type="button" data-map="r">R <kbd></kbd></button>
+        <button type="button" data-map="select">SELECT <kbd></kbd></button>
+        <button type="button" data-map="start">START <kbd></kbd></button>
+      </div>
+      <p id="key-prompt" class="hint" aria-live="polite"></p>
+      <div class="buttons">
+        <button id="key-defaults" type="button">恢复默认键位</button>
+        <button id="key-close" class="primary" type="button">完成</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
