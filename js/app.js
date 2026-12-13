@@ -5,7 +5,7 @@ import { createCheatDialog } from "./cheats.js";
 import { exportSaveArchive } from "./save-files.js";
 import { createPixelPresenter } from "./pixel-presenter.js";
 import { createTouchLayout } from "./touch-layout.js";
-import { SAVE_IMPORT_ACCEPT, importSaveFile } from "./save-import.js";
+import { saveImportAccept, importSaveFile } from "./save-import.js";
 
 const $ = (id) => document.getElementById(id);
 // Suppress long-press menus on the game, controls and save previews.
@@ -637,6 +637,8 @@ const fullscreenControls = [speedControl, $("fullscreen")].map(control => {
 });
 for (const toggle of menuToggles) toggle.addEventListener("click", () => {
     releaseSources();
+    orientationError.hidden = true;
+    updateOrientationButton();
     mobileMenu.showModal();
     syncOverlayPause();
     for (const toggle of menuToggles) toggle.setAttribute("aria-expanded", "true");
@@ -670,10 +672,49 @@ for (const type of ["keydown", "keyup"]) {
 const fullscreenButton = $("fullscreen");
 const fullscreenRoot = document.documentElement;
 const activeFullscreen = () => document.fullscreenElement || document.webkitFullscreenElement;
+const orientationButton = $("fullscreen-orientation");
+const orientationError = $("fullscreen-orientation-error");
+const landscapeViewport = matchMedia("(orientation: landscape)");
+const orientationApi = window.screen.orientation;
+let orientationLock;
+let orientationUnsupported = false;
+
+function updateOrientationButton() {
+    orientationButton.hidden = !activeFullscreen() || !isTouchDevice() || orientationUnsupported ||
+        typeof orientationApi?.lock !== "function" || typeof orientationApi?.unlock !== "function";
+    orientationButton.disabled = Boolean(orientationLock?.pending);
+    orientationButton.textContent = landscapeViewport.matches ? "切换竖屏" : "切换横屏";
+}
+
+orientationButton.addEventListener("click", async () => {
+    if (orientationButton.hidden || orientationLock?.pending || !activeFullscreen()) return;
+    const request = { pending: true };
+    orientationLock = request;
+    orientationError.hidden = true;
+    updateOrientationButton();
+    try {
+        await orientationApi.lock(landscapeViewport.matches ? "portrait" : "landscape");
+        if (orientationLock === request && mobileMenu.open) mobileMenu.close();
+    } catch (error) {
+        if (orientationLock !== request) return;
+        if (error.name === "NotSupportedError") {
+            orientationUnsupported = true;
+            if (mobileMenu.open) $("mobile-menu-close").focus();
+        }
+        orientationError.textContent = "浏览器未能切换屏幕方向，可手动旋转设备。";
+        orientationError.hidden = false;
+    } finally {
+        request.pending = false;
+        updateOrientationButton();
+    }
+});
+landscapeViewport.addEventListener("change", updateOrientationButton);
+
 function updateFullscreenButton() {
     const active = Boolean(activeFullscreen());
     fullscreenButton.textContent = active ? "退出全屏" : "全屏";
     fullscreenButton.setAttribute("aria-pressed", String(active));
+    updateOrientationButton();
     const changed = document.body.classList.contains("fullscreen-layout") !== active;
     if (!changed) return;
     clearTouchPointers();
@@ -684,12 +725,22 @@ function updateFullscreenButton() {
     if (active) {
         if (instance && paused && !start.disabled) toggleGame();
     } else {
+        if (orientationLock) {
+            orientationLock = undefined;
+            try {
+                orientationApi.unlock();
+            } catch {
+                // Fullscreen exit also releases the browser's default orientation lock.
+            }
+            updateOrientationButton();
+        }
         if (mobileMenu.open) mobileMenu.close();
         if (cheatDialog.open) cheatDialog.close();
     }
     for (const { control, anchor } of fullscreenControls) {
-        if (active) fullscreenActions.append(control);
-        else anchor.after(control);
+        if (!active) anchor.after(control);
+        else if (control === speedControl) fullscreenActions.prepend(control);
+        else fullscreenActions.append(control);
     }
 }
 fullscreenButton.addEventListener("click", async () => {
@@ -1163,8 +1214,9 @@ saveDialog.addEventListener('close', async () => {
     }
 });
 
+let importingSave = false;
 async function saveAutomatic() {
-    if (!instance || !slots || !hasPlayed) return;
+    if (!instance || !slots || !hasPlayed || importingSave) return;
     try { await Promise.all([slots.captureAuto(), instance.persistSram()]); }
     catch (error) { showStatus('自动存档失败：' + error.message, true); }
 }
@@ -1182,16 +1234,18 @@ $("save-export").addEventListener('click', async () => {
 saveImport.addEventListener('click', () => {
     const picker = document.createElement('input');
     picker.type = 'file';
-    picker.accept = instance?.system === 'gb' ? '.sav,.zip,.ss0,.ss1,.ss2,.ss3,.ss4,.ss5,.ss6,.ss7,.ss8,.ss9' : SAVE_IMPORT_ACCEPT;
+    picker.accept = saveImportAccept(instance?.system);
     chooseFile(picker, async file => {
         const core = instance;
         if (!core) return;
+        importingSave = true;
         start.disabled = true;
         enableActions(false);
         releaseSources();
         core.pause();
         resetFps();
         try {
+            await slots.flush();
             const result = await importSaveFile(file, {
                 path: activeSavePath,
                 gameName: activeGameName,
@@ -1199,6 +1253,10 @@ saveImport.addEventListener('click', () => {
             });
             if (result.archive) {
                 await slots.reload();
+                if (result.hasAuto) {
+                    await slots.restoreAuto();
+                    hasPlayed = true;
+                }
                 showStatus(`已导入存档：${result.count} 个文件`);
             } else {
                 hasPlayed = true;
@@ -1210,6 +1268,7 @@ saveImport.addEventListener('click', () => {
             }
         } catch (error) { showStatus('导入失败：' + error.message, true); }
         finally {
+            importingSave = false;
             if (!paused && !overlayPausedCore) { resetFps(); core.resume(); }
             start.disabled = false;
             enableActions(true);

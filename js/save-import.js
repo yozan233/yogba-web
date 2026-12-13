@@ -1,17 +1,26 @@
-import { MAX_FILE, decodeState, prepareImportedState, readLinkboyState, importSaveArchive } from './save-files.js';
+import { AUTO_SLOT, MAX_FILE, decodeState, prepareImportedState, readLinkboyState, importSaveArchive } from './save-files.js';
 
 const FORMATS = ['sav', 'sgm', 'sna', 'stat', 'sst', 'gsv', 'sps', 'xps',
     ...Array.from({ length: 11 }, (_, slot) => 'ss' + slot),
     ...Array.from({ length: 11 }, (_, slot) => 'st' + slot)];
-export const SAVE_IMPORT_ACCEPT = ['zip', ...FORMATS].map((extension) => '.' + extension).join(',');
+const ZIP_ACCEPT = '.zip,application/zip,application/x-zip-compressed';
+export const saveImportAccept = system => [ZIP_ACCEPT, ...(system === 'gb'
+    ? ['sav', ...Array.from({ length: 10 }, (_, slot) => 'ss' + slot)]
+    : FORMATS).map(extension => '.' + extension)].join(',');
 const ascii = new TextEncoder();
 const startsWith = (bytes, text) => ascii.encode(text).every((value, i) => bytes[i] === value);
 
 export async function importSaveFile(file, context) {
     const extension = file.name.split('.').pop().toLowerCase();
-    if (extension === 'zip') {
+    const zipHeader = extension !== 'zip' && !FORMATS.includes(extension)
+        ? new Uint8Array(await file.slice(0, 4).arrayBuffer()) : null;
+    // Mobile file providers can hand back a valid archive under a generic name.
+    // Keep .sst on its own Linkboy importer even though its container is ZIP.
+    if (extension === 'zip' || (!FORMATS.includes(extension) &&
+        [0x50, 0x4b, 0x03, 0x04].every((byte, i) => byte === zipHeader?.[i]))) {
         const names = await importSaveArchive(file, context);
-        return { archive: true, count: names.length, warnings: 0 };
+        const autoSlot = context.core.system === 'gb' ? 0 : AUTO_SLOT;
+        return { archive: true, count: names.length, hasAuto: names.includes(`${context.gameName}.ss${autoSlot}`), warnings: 0 };
     }
     if (!FORMATS.includes(extension) || !file.size || file.size > MAX_FILE) {
         throw new Error('存档格式不支持或文件超过 8 MiB');

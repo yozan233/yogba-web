@@ -132,6 +132,7 @@ kbd{font-family:ui-monospace,Consolas,monospace;color:#9ddbc3;-webkit-text-fill-
 #fullscreen-actions[hidden]{display:none}
 .mobile-menu-actions>button,#fullscreen-actions>button,#fullscreen-actions #speed{min-height:44px;width:100%;padding:8px 12px;text-align:left}
 #fullscreen-actions #speed{display:grid;grid-template-columns:1fr auto auto}
+#fullscreen-orientation-error{margin:0;padding:4px 12px;color:#ffb7bd;-webkit-text-fill-color:#ffb7bd;font-size:12px}
 #keep-audio-speed{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .round-check-icon{flex:none;width:20px;height:20px;background:url("../img/round-unchecked.svg?v=fill-e6f4f1") center/contain no-repeat}
 #keep-audio-speed[aria-pressed=true] .round-check-icon{background-image:url("../img/round-checked.svg?v=fill-e6f4f1")}

@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="description" content="悠GBA 网页版无需安装，打开浏览器就能玩 GBA、GB 和 GBC 游戏。支持触屏和键盘操作、即时存档，倍速游玩时也可保持音频原速。">
-  <link rel="icon" type="image/x-icon" sizes="16x16" href="./img/favicon.ico?v=cb0f0a1fdab064e4">
+  <link rel="icon" type="image/x-icon" sizes="16x16" href="./img/favicon.ico?v=acb1b7245c1968e8">
   <title>悠GBA</title>
-  <script src="./js/appearance.js?v=cb0f0a1fdab064e4"></script>
-  <link rel="stylesheet" href="./css/style.css?v=cb0f0a1fdab064e4">
-  <script type="importmap">{"imports": {"./js/app.js": "./js/app.js?v=cb0f0a1fdab064e4", "./js/appearance.js": "./js/appearance.js?v=cb0f0a1fdab064e4", "./js/archive-rom.js": "./js/archive-rom.js?v=cb0f0a1fdab064e4", "./js/archive/arc-lib.js": "./js/archive/arc-lib.js?v=cb0f0a1fdab064e4", "./js/archive/rom-worker.js": "./js/archive/rom-worker.js?v=cb0f0a1fdab064e4", "./js/cheats.js": "./js/cheats.js?v=cb0f0a1fdab064e4", "./js/pixel-presenter.js": "./js/pixel-presenter.js?v=cb0f0a1fdab064e4", "./js/save-files.js": "./js/save-files.js?v=cb0f0a1fdab064e4", "./js/save-import.js": "./js/save-import.js?v=cb0f0a1fdab064e4", "./js/save-slots.js": "./js/save-slots.js?v=cb0f0a1fdab064e4", "./js/touch-layout.js": "./js/touch-layout.js?v=cb0f0a1fdab064e4", "./mgba/engine-specs.js": "./mgba/engine-specs.js?v=cb0f0a1fdab064e4", "./mgba/mgba.config.js": "./mgba/mgba.config.js?v=cb0f0a1fdab064e4", "./mgba/mgba.core.js": "./mgba/mgba.core.js?v=cb0f0a1fdab064e4", "./mgba/mgba.js": "./mgba/mgba.js?v=cb0f0a1fdab064e4", "./mgba/mgba.manifest.js": "./mgba/mgba.manifest.js?v=cb0f0a1fdab064e4", "./mgba/mgba.options.js": "./mgba/mgba.options.js?v=cb0f0a1fdab064e4", "./mgba/mgba.zip.js": "./mgba/mgba.zip.js?v=cb0f0a1fdab064e4"}}</script>
-  <script type="module" src="./js/app.js?v=cb0f0a1fdab064e4"></script>
+  <script src="./js/appearance.js?v=acb1b7245c1968e8"></script>
+  <link rel="stylesheet" href="./css/style.css?v=acb1b7245c1968e8">
+  <script type="importmap">{"imports": {"./js/app.js": "./js/app.js?v=acb1b7245c1968e8", "./js/appearance.js": "./js/appearance.js?v=acb1b7245c1968e8", "./js/archive-rom.js": "./js/archive-rom.js?v=acb1b7245c1968e8", "./js/archive/arc-lib.js": "./js/archive/arc-lib.js?v=acb1b7245c1968e8", "./js/archive/rom-worker.js": "./js/archive/rom-worker.js?v=acb1b7245c1968e8", "./js/cheats.js": "./js/cheats.js?v=acb1b7245c1968e8", "./js/pixel-presenter.js": "./js/pixel-presenter.js?v=acb1b7245c1968e8", "./js/save-files.js": "./js/save-files.js?v=acb1b7245c1968e8", "./js/save-import.js": "./js/save-import.js?v=acb1b7245c1968e8", "./js/save-slots.js": "./js/save-slots.js?v=acb1b7245c1968e8", "./js/touch-layout.js": "./js/touch-layout.js?v=acb1b7245c1968e8", "./mgba/engine-specs.js": "./mgba/engine-specs.js?v=acb1b7245c1968e8", "./mgba/mgba.config.js": "./mgba/mgba.config.js?v=acb1b7245c1968e8", "./mgba/mgba.core.js": "./mgba/mgba.core.js?v=acb1b7245c1968e8", "./mgba/mgba.js": "./mgba/mgba.js?v=acb1b7245c1968e8", "./mgba/mgba.manifest.js": "./mgba/mgba.manifest.js?v=acb1b7245c1968e8", "./mgba/mgba.options.js": "./mgba/mgba.options.js?v=acb1b7245c1968e8", "./mgba/mgba.zip.js": "./mgba/mgba.zip.js?v=acb1b7245c1968e8"}}</script>
+  <script type="module" src="./js/app.js?v=acb1b7245c1968e8"></script>
 </head>
 <body>
   <header class="header">
@@ -89,7 +89,10 @@
     </div>
     <div class="mobile-menu-actions">
       <button id="save" type="button" data-close-menu disabled>即时存档</button>
-      <div id="fullscreen-actions" hidden></div>
+      <div id="fullscreen-actions" hidden>
+        <button id="fullscreen-orientation" type="button" hidden></button>
+        <p id="fullscreen-orientation-error" role="status" hidden></p>
+      </div>
       <button id="cheat-menu" type="button" aria-haspopup="dialog" aria-controls="cheat-dialog" disabled>作弊</button>
       <button id="reset" type="button" data-close-menu disabled>重置游戏</button>
       <button id="keep-audio-speed" type="button" aria-pressed="true" title="加速时让兼容游戏的背景音乐保持原速" disabled>
