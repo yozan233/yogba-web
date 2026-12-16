@@ -294,7 +294,7 @@ function place(elements, name, box, layout, getProfile, editor) {
 
 const keys = surface => new Map([...surface.querySelectorAll("[data-layout-key]")].map(node => [node.dataset.layoutKey, node]));
 
-export function createTouchLayout({ pad, dialog, canvas, onOpen, onClose, hasGame }) {
+export function createTouchLayout({ pad, dialog, canvas, onOpen, onClose, hasGame, drawIdlePreview }) {
     const landscape = matchMedia("(orientation: landscape)");
     const root = document.documentElement;
     const desktop = () => !root.classList.contains("compact-layout");
@@ -314,8 +314,6 @@ export function createTouchLayout({ pad, dialog, canvas, onOpen, onClose, hasGam
     const grid = dialog.querySelector(".touch-editor-grid");
     const selection = dialog.querySelector(".touch-editor-selection");
     const picture = dialog.querySelector("canvas");
-    const idle = dialog.querySelector(".touch-editor-idle");
-    const badge = screen.querySelector("#idle-badge");
     const tools = dialog.querySelector(".touch-editor-tools");
     const actions = dialog.querySelector(".touch-editor-actions");
     const discard = dialog.querySelector(".touch-editor-discard");
@@ -407,7 +405,6 @@ export function createTouchLayout({ pad, dialog, canvas, onOpen, onClose, hasGam
         frame.style.height = viewport.height + "px";
         const position = getComputedStyle(canvas).objectPosition;
         picture.style.objectPosition = position;
-        idle.classList.toggle("touch-editor-idle-top", ["0%", "top"].includes(position.split(" ")[1]));
         metrics = box;
         const cell = GRID_STEP * box.unit;
         const pair = 2 * cell;
@@ -421,13 +418,11 @@ export function createTouchLayout({ pad, dialog, canvas, onOpen, onClose, hasGam
     }
 
     function capture() {
-        const game = hasGame();
-        picture.hidden = !game;
-        idle.hidden = game;
-        if (!game) {
-            if (badge.src) idle.querySelector("img").src = badge.src;
+        if (!hasGame()) {
+            drawIdlePreview();
             return;
         }
+        picture.style.imageRendering = "pixelated";
         picture.width = canvas.width;
         picture.height = canvas.height;
         picture.getContext("2d").drawImage(canvas, 0, 0);

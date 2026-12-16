@@ -1,7 +1,7 @@
 import { AUTO_SLOT, MANUAL_SLOTS, MAX_FILE, decodeState, encodeState, saveDirectory, writeSave } from './save-files.js';
 
 // One manager owns one ROM session; no operation reads mutable file inputs.
-export function createSaveSlots({ core, canvas, path, gameName, dialog, notify, present }) {
+export function createSaveSlots({ core, path, gameName, dialog, notify }) {
     const grid = dialog.querySelector('[data-slots]');
     const entries = new Map();
     const urls = [];
@@ -71,15 +71,7 @@ export function createSaveSlots({ core, canvas, path, gameName, dialog, notify, 
         });
     };
     const load = async (record) => {
-        // Decode the image before changing the live session.
-        const image = record.preview ? await createImageBitmap(record.preview) : null;
-        try {
-            if (!core.loadState(record.state)) throw new Error('存档与当前游戏、BIOS 或核心状态不匹配');
-            if (image && (core.system !== 'gb' || (image.width === 160 && image.height === 144))) {
-                canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-                present?.();
-            }
-        } finally { image?.close(); }
+        if (!core.loadState(record.state)) throw new Error('存档与当前游戏、BIOS 或核心状态不匹配');
         await core.persistSram();
     };
 

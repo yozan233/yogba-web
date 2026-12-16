@@ -1,18 +1,22 @@
-// Keep the native-size Canvas2D as the frame store for screenshots, saves and fallback.
-export function createPixelPresenter(source) {
+// The source canvas supplies the idle image and game aspect, not live pixels.
+export function createPixelPresenter(source, useWebGL = true) {
 
     const output = document.createElement("canvas");
     output.className = "pixel-output";
     output.setAttribute("aria-hidden", "true");
     output.hidden = true;
-    const gl = output.getContext("webgl", {
+    const gl = useWebGL ? output.getContext("webgl", {
         alpha: false, antialias: false, depth: false, stencil: false,
-    });
-    if (!gl) return null;
+    }) : null;
+    const ctx = gl ? null : output.getContext("2d", { alpha: false });
+    if (!gl && !ctx) return null;
+    let outputSized = false, displayImage, uniformsDirty = true;
+    let outputDpr = 1, sizeFallback;
 
     let texture, viewportLimit, textureSizeUniform, prescaleUniform;
     let frameWidth = 0, frameHeight = 0, fittedWidth = 0, fittedHeight = 0;
-    let hasFrame = false, fitted = false, positioned = false, textureCurrent = false;
+    let hasFrame = false, fitted = false, positioned = false, textureCurrent = false, idleFrame = false;
+    let holdingIdle = false;
     const hide = () => {
         output.hidden = true;
         source.classList.remove("pixel-source");
@@ -83,11 +87,35 @@ export function createPixelPresenter(source) {
         viewportLimit = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
         frameWidth = frameHeight = 0;
         positioned = textureCurrent = false;
+        uniformsDirty = true;
     }
 
     function draw() {
         if (!fitted) return;
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (gl) {
+            if (uniformsDirty) {
+                gl.uniform2f(textureSizeUniform, frameWidth, frameHeight);
+                gl.uniform2f(prescaleUniform,
+                    idleFrame || outputSized ? 1 : sharpPrescale(output.width, frameWidth),
+                    idleFrame || outputSized ? 1 : sharpPrescale(output.height, frameHeight));
+                uniformsDirty = false;
+            }
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        } else if (outputSized && displayImage) {
+            if (displayImage.width === output.width && displayImage.height === output.height) {
+                ctx.putImageData(displayImage, 0, 0);
+            } else {
+                sizeFallback ??= document.createElement("canvas");
+                if (sizeFallback.width !== displayImage.width) sizeFallback.width = displayImage.width;
+                if (sizeFallback.height !== displayImage.height) sizeFallback.height = displayImage.height;
+                sizeFallback.getContext("2d").putImageData(displayImage, 0, 0);
+                ctx.imageSmoothingEnabled = true;
+                ctx.drawImage(sizeFallback, 0, 0, output.width, output.height);
+            }
+        } else {
+            ctx.imageSmoothingEnabled = idleFrame || source.style.imageRendering !== "pixelated";
+            ctx.drawImage(source, 0, 0, output.width, output.height);
+        }
         if (output.hidden) {
             output.hidden = false;
             source.classList.add("pixel-source");
@@ -111,19 +139,19 @@ export function createPixelPresenter(source) {
         const topAligned = getComputedStyle(source).objectPosition.split(" ")[1] === "0%";
         const left = lcd.left + (lcd.width - width) / 2;
         const top = lcd.top + (topAligned ? 0 : (lcd.height - height) / 2);
-        const dpr = window.devicePixelRatio || 1;
+        const dpr = outputDpr = window.devicePixelRatio || 1;
         const x = Math.round(left * dpr), y = Math.round(top * dpr);
         const w = Math.round((left + width) * dpr) - x;
         const h = Math.round((top + height) * dpr) - y;
         positioned = true;
         fittedWidth = source.width;
         fittedHeight = source.height;
-        const scaleX = sharpPrescale(w, source.width);
-        const scaleY = sharpPrescale(h, source.height);
+        uniformsDirty = true;
         // Use physical pixels after snapping the game viewport to the device grid.
-        // Both axes at integer scales keep the unfiltered Canvas2D path.
-        fitted = (scaleX > 0 || scaleY > 0) && w > 0 && h > 0
-            && w <= viewportLimit[0] && h <= viewportLimit[1];
+        // A single visible output is shared by idle and gameplay. At integer
+        // scales the shader samples exact texel centers, like the native 2D path.
+        fitted = w > 0 && h > 0
+            && (gl ? w <= viewportLimit[0] && h <= viewportLimit[1] : w <= 8192 && h <= 8192 && w * h <= 8388608);
         if (fitted) {
             if (output.width !== w) output.width = w;
             if (output.height !== h) output.height = h;
@@ -131,11 +159,9 @@ export function createPixelPresenter(source) {
             output.style.top = y / dpr - bounds.top + "px";
             output.style.width = w / dpr + "px";
             output.style.height = h / dpr + "px";
-            fitted = gl.drawingBufferWidth === w && gl.drawingBufferHeight === h;
-            if (fitted) {
-                gl.viewport(0, 0, w, h);
-                gl.uniform2f(textureSizeUniform, source.width, source.height);
-                gl.uniform2f(prescaleUniform, scaleX, scaleY);
+            if (gl) {
+                fitted = gl.drawingBufferWidth === w && gl.drawingBufferHeight === h;
+                if (fitted) gl.viewport(0, 0, w, h);
             }
         }
         if (!fitted) {
@@ -144,16 +170,27 @@ export function createPixelPresenter(source) {
         }
     }
 
-    function present(image) {
+    function displaySize() {
+        if (gl && !texture) return null;
+        if (!positioned || fittedWidth !== source.width || fittedHeight !== source.height) fit();
+        if (!fitted) return null;
+        return { width: output.width, height: output.height, dpr: outputDpr };
+    }
+
+    function present(image, idle = false, sized = false) {
+        if (idleFrame !== idle || outputSized !== sized) uniformsDirty = true;
+        idleFrame = idle;
+        outputSized = sized;
+        displayImage = sized ? image : null;
         hasFrame = true;
-        if (!texture) return;
-        const w = source.width, h = source.height;
-        if (!positioned || fittedWidth !== w || fittedHeight !== h) fit();
-        if (!fitted) return;
+        if (!displaySize()) return;
+        if (ctx) { draw(); return; }
+        const w = image?.width ?? source.width, h = image?.height ?? source.height;
         if (frameWidth !== w || frameHeight !== h) {
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
             frameWidth = w;
             frameHeight = h;
+            uniformsDirty = true;
         }
         if (image) {
             gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, image.data);
@@ -166,18 +203,21 @@ export function createPixelPresenter(source) {
         draw();
     }
 
-    try { initialize(); }
+    try { if (gl) initialize(); }
     catch (error) {
         console.warn("[yoGBA] WebGL pixel rendering unavailable:", error);
-        return null;
+        return createPixelPresenter(source, false);
     }
 
     const refit = () => {
-        if (!hasFrame || !texture) return;
+        if (holdingIdle) return;
+        if (!hasFrame || (gl && !texture)) return;
+        // A new composite at the resized output arrives on the next frame.
+        if (outputSized) { positioned = false; return; }
         fit();
         if (!fitted) return;
-        if (textureCurrent && frameWidth === source.width && frameHeight === source.height) draw();
-        else present();
+        if (ctx || (textureCurrent && frameWidth === source.width && frameHeight === source.height)) draw();
+        else present(null, idleFrame);
     };
     output.addEventListener("webglcontextlost", event => {
         event.preventDefault();
@@ -187,7 +227,7 @@ export function createPixelPresenter(source) {
     output.addEventListener("webglcontextrestored", () => {
         try {
             initialize();
-            if (hasFrame) present();
+            if (hasFrame && !holdingIdle) present(displayImage, idleFrame, outputSized);
         } catch (error) {
             texture = null;
             hide();
@@ -211,9 +251,25 @@ export function createPixelPresenter(source) {
     }
     watchDpr();
     return {
-        present,
+        // Core setup and auto-save previews can replace the hidden frame store
+        // before the first live frame. Keep the displayed idle pixels until
+        // that frame (and its stamp, if any) can replace them in one draw.
+        holdIdle() {
+            holdingIdle = idleFrame && hasFrame && !output.hidden;
+        },
+        displaySize,
+        present(image, sized = false, live = false) {
+            if (holdingIdle) {
+                if (!live) return;
+                holdingIdle = false;
+            }
+            present(image, false, sized);
+        },
+        presentIdle: () => present(null, true),
         reset() {
-            hasFrame = textureCurrent = false;
+            hasFrame = textureCurrent = holdingIdle = false;
+            displayImage = null;
+            outputSized = false;
             hide();
         },
     };

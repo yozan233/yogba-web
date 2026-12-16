@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="description" content="悠GBA 网页版无需安装，打开浏览器就能玩 GBA、GB 和 GBC 游戏。支持触屏和键盘操作、即时存档，倍速游玩时也可保持音频原速。">
-  <link rel="icon" type="image/x-icon" sizes="16x16" href="./img/favicon.ico?v=acb1b7245c1968e8">
+  <link rel="icon" type="image/x-icon" sizes="16x16" href="./img/favicon.ico?v=e4604f2fea131a89">
   <title>悠GBA</title>
-  <script src="./js/appearance.js?v=acb1b7245c1968e8"></script>
-  <link rel="stylesheet" href="./css/style.css?v=acb1b7245c1968e8">
-  <script type="importmap">{"imports": {"./js/app.js": "./js/app.js?v=acb1b7245c1968e8", "./js/appearance.js": "./js/appearance.js?v=acb1b7245c1968e8", "./js/archive-rom.js": "./js/archive-rom.js?v=acb1b7245c1968e8", "./js/archive/arc-lib.js": "./js/archive/arc-lib.js?v=acb1b7245c1968e8", "./js/archive/rom-worker.js": "./js/archive/rom-worker.js?v=acb1b7245c1968e8", "./js/cheats.js": "./js/cheats.js?v=acb1b7245c1968e8", "./js/pixel-presenter.js": "./js/pixel-presenter.js?v=acb1b7245c1968e8", "./js/save-files.js": "./js/save-files.js?v=acb1b7245c1968e8", "./js/save-import.js": "./js/save-import.js?v=acb1b7245c1968e8", "./js/save-slots.js": "./js/save-slots.js?v=acb1b7245c1968e8", "./js/touch-layout.js": "./js/touch-layout.js?v=acb1b7245c1968e8", "./mgba/engine-specs.js": "./mgba/engine-specs.js?v=acb1b7245c1968e8", "./mgba/mgba.config.js": "./mgba/mgba.config.js?v=acb1b7245c1968e8", "./mgba/mgba.core.js": "./mgba/mgba.core.js?v=acb1b7245c1968e8", "./mgba/mgba.js": "./mgba/mgba.js?v=acb1b7245c1968e8", "./mgba/mgba.manifest.js": "./mgba/mgba.manifest.js?v=acb1b7245c1968e8", "./mgba/mgba.options.js": "./mgba/mgba.options.js?v=acb1b7245c1968e8", "./mgba/mgba.zip.js": "./mgba/mgba.zip.js?v=acb1b7245c1968e8"}}</script>
-  <script type="module" src="./js/app.js?v=acb1b7245c1968e8"></script>
+  <script src="./js/appearance.js?v=e4604f2fea131a89"></script>
+  <link rel="stylesheet" href="./css/style.css?v=e4604f2fea131a89">
+  <script type="importmap">{"imports": {"./js/app.js": "./js/app.js?v=e4604f2fea131a89", "./js/appearance.js": "./js/appearance.js?v=e4604f2fea131a89", "./js/archive-rom.js": "./js/archive-rom.js?v=e4604f2fea131a89", "./js/archive/arc-lib.js": "./js/archive/arc-lib.js?v=e4604f2fea131a89", "./js/archive/rom-worker.js": "./js/archive/rom-worker.js?v=e4604f2fea131a89", "./js/cheats.js": "./js/cheats.js?v=e4604f2fea131a89", "./js/pixel-presenter.js": "./js/pixel-presenter.js?v=e4604f2fea131a89", "./js/save-files.js": "./js/save-files.js?v=e4604f2fea131a89", "./js/save-import.js": "./js/save-import.js?v=e4604f2fea131a89", "./js/save-slots.js": "./js/save-slots.js?v=e4604f2fea131a89", "./js/touch-layout.js": "./js/touch-layout.js?v=e4604f2fea131a89", "./mgba/engine-specs.js": "./mgba/engine-specs.js?v=e4604f2fea131a89", "./mgba/mgba.config.js": "./mgba/mgba.config.js?v=e4604f2fea131a89", "./mgba/mgba.core.js": "./mgba/mgba.core.js?v=e4604f2fea131a89", "./mgba/mgba.js": "./mgba/mgba.js?v=e4604f2fea131a89", "./mgba/mgba.manifest.js": "./mgba/mgba.manifest.js?v=e4604f2fea131a89", "./mgba/mgba.options.js": "./mgba/mgba.options.js?v=e4604f2fea131a89", "./mgba/mgba.zip.js": "./mgba/mgba.zip.js?v=e4604f2fea131a89"}}</script>
+  <script type="module" src="./js/app.js?v=e4604f2fea131a89"></script>
 </head>
 <body>
   <header class="header">
@@ -47,9 +47,6 @@
       </div>
       <div class="screen">
         <canvas id="canvas" width="240" height="160" tabindex="0" aria-label="游戏画面"></canvas>
-        <div id="idle-screen" class="idle-screen" hidden>
-          <img id="idle-badge" alt="">
-        </div>
         <button id="fullscreen-menu-toggle" type="button" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false">菜单</button>
         <button id="fullscreen-load-game" class="primary" type="button" aria-haspopup="menu" aria-controls="load-source-menu" aria-expanded="false">载入游戏</button>
         <button id="enable-audio" type="button" class="primary" hidden>开启声音</button>
@@ -116,7 +113,6 @@
       <div class="touch-editor-stage">
         <div class="touch-editor-frame" aria-hidden="true">
           <canvas></canvas>
-          <div class="touch-editor-idle"><img alt=""></div>
         </div>
         <div class="touch-editor-grid" aria-hidden="true"></div>
         <div class="touch-editor-selection" aria-hidden="true" hidden></div>
@@ -147,6 +143,33 @@
     <button id="choose-game-file" type="button" role="menuitem" tabindex="-1">选择游戏文件</button>
     <button id="choose-game-link" type="button" role="menuitem" tabindex="-1" aria-haspopup="dialog" aria-controls="load-link-dialog">从链接导入</button>
   </div>
+
+  <dialog id="file-format-dialog" aria-labelledby="file-format-title" aria-describedby="file-format-summary file-format-detail">
+    <div class="save-header">
+      <h2 id="file-format-title"></h2>
+    </div>
+    <div class="dialog-scroll">
+      <p id="file-format-summary"></p>
+      <p id="file-format-detail" class="muted"></p>
+      <ul id="file-format-save-list" hidden>
+        <li>网页版导出的备份：.zip</li>
+        <li>电池存档：.sav</li>
+        <li>即时存档：
+          <ul>
+            <li id="file-format-mgba"></li>
+            <li data-gba-save-format>My Boy!：.st0～.st10</li>
+            <li data-gba-save-format>Pizza Boy：.stat</li>
+            <li data-gba-save-format>VisualBoyAdvance：.sgm</li>
+            <li data-gba-save-format>NO$GBA：.sna</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+    <div class="file-format-actions">
+      <button id="file-format-cancel" type="button">取消</button>
+      <button id="file-format-choose" type="button" class="primary" autofocus>选择文件</button>
+    </div>
+  </dialog>
 
   <dialog id="load-link-dialog" aria-labelledby="load-link-title" aria-describedby="load-link-support">
     <div class="save-header">

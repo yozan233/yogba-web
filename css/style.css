@@ -1,4 +1,4 @@
-:root{font-family:system-ui,"Microsoft YaHei",sans-serif;color-scheme:dark;background:#0b1218;color:#e8f4f1;-webkit-text-fill-color:#e8f4f1}
+:root{--game-title-size:clamp(22px,4vw,32px);font-family:system-ui,"Microsoft YaHei",sans-serif;color-scheme:dark;background:#0b1218;color:#e8f4f1;-webkit-text-fill-color:#e8f4f1}
 *{box-sizing:border-box}
 body{--game-aspect:1.5;margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 body[data-system=gb]{--game-aspect:10 / 9}
@@ -9,7 +9,7 @@ button,input,select{font:inherit}
 #game-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}
 #load-game{flex-shrink:0;padding:7px 10px}
 .eyebrow{font-size:12px;color:#69ddad;-webkit-text-fill-color:#69ddad;letter-spacing:2px;font-weight:700}
-h1{font-size:clamp(22px,4vw,32px);margin:5px 0 10px}
+h1{font-size:var(--game-title-size);margin:5px 0 10px}
 h2{font-size:20px;margin:0 0 8px}
 .muted{color:#9bb5bb;-webkit-text-fill-color:#9bb5bb;font-size:13px;line-height:1.7}
 .panel{background:#131f27;border:1px solid #2b434e;border-radius:14px;overflow:hidden;margin-bottom:18px}
@@ -50,9 +50,6 @@ canvas{position:absolute;inset:0;display:block;width:100%;max-width:960px;height
 .screen canvas.pixel-source{opacity:0}
 .screen canvas.pixel-output{inset:auto;max-width:none;margin:0;object-fit:fill;pointer-events:none}
 .pixel-output[hidden]{display:none}
-.idle-screen{position:absolute;pointer-events:none}
-#idle-badge{position:absolute;left:8px;bottom:8px;height:13px;width:auto;max-width:calc(100% - 16px);object-fit:contain;object-position:left bottom}
-.idle-screen[hidden]{display:none}
 .hint{font-size:12px;color:#91abb0;-webkit-text-fill-color:#91abb0;line-height:1.8;padding:10px 20px 16px;margin:0}
 .touch-pad{display:grid;gap:8px;background:#0c1b22;border-top:1px solid #27404a;padding:12px 18px 5px;user-select:none;-webkit-user-select:none;touch-action:none}
 .touch-pad button{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:#00000000;cursor:pointer;font-weight:700}
@@ -86,6 +83,14 @@ kbd{font-family:ui-monospace,Consolas,monospace;color:#9ddbc3;-webkit-text-fill-
 
 #load-link-dialog{max-height:90vh;max-height:90dvh;overflow:auto}
 #load-link-support{margin:4px 0 12px}
+#file-format-dialog{max-width:min(420px,calc(100vw - 28px));max-height:85vh;max-height:85dvh;padding:18px}
+#file-format-dialog p{margin:8px 0 0;line-height:1.55;overflow-wrap:anywhere}
+#file-format-detail{font-size:13px}
+#file-format-save-list,#file-format-save-list ul{margin:8px 0 0;padding-inline-start:1.25em;line-height:1.55}
+#file-format-save-list ul{margin-top:2px}
+#file-format-save-list li+li{margin-top:2px}
+.file-format-actions{display:flex;justify-content:flex-end;flex:none;gap:8px;margin-top:16px}
+.file-format-actions button{min-height:44px}
 #load-link-form{display:grid;gap:6px}
 #load-link-form label:not(:first-child){margin-top:5px}
 .load-link-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
@@ -117,7 +122,7 @@ kbd{font-family:ui-monospace,Consolas,monospace;color:#9ddbc3;-webkit-text-fill-
   :where(.compact-layout) .screen{width:100%;align-self:stretch;min-height:0;aspect-ratio:var(--game-aspect)}
   :where(.compact-layout) .screen canvas{max-width:none;object-position:center top}
   :where(.compact-layout) .touch-pad{align-self:end;z-index:1;background:#00000000;border-top:0;padding-bottom:max(6px,env(safe-area-inset-bottom))}
-  :where(.compact-layout) #game-title{font-size:15px}
+:root:where(.compact-layout){--game-title-size:15px}
   :where(.compact-layout) .header{gap:8px}
   :where(.compact-layout) .player-top .buttons{flex-wrap:nowrap;min-width:0}
   :where(.compact-layout) .player-top .buttons>button,:where(.compact-layout) .player-top #speed{min-height:44px;padding-inline:12px}
@@ -264,8 +269,8 @@ kbd{font-family:ui-monospace,Consolas,monospace;color:#9ddbc3;-webkit-text-fill-
 #cheat-form :is(input:not([type=hidden]),textarea){user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
 
 /* Keep the header outside the scrollable contents of each dialog. */
-:is(#save-dialog,#load-link-dialog,#cheat-dialog,#key-dialog)[open]{display:flex;flex-direction:column;overflow:hidden}
-:is(#save-dialog,#load-link-dialog,#cheat-dialog,#key-dialog)>.save-header{flex:none}
+:is(#save-dialog,#load-link-dialog,#cheat-dialog,#key-dialog,#file-format-dialog)[open]{display:flex;flex-direction:column;overflow:hidden}
+:is(#save-dialog,#load-link-dialog,#cheat-dialog,#key-dialog,#file-format-dialog)>.save-header{flex:none}
 .dialog-scroll{min-height:0;overflow:auto;overscroll-behavior:contain}
 #key-dialog{max-height:90dvh}
 #save-dialog{max-height:85dvh}
@@ -343,14 +348,7 @@ kbd{font-family:ui-monospace,Consolas,monospace;color:#9ddbc3;-webkit-text-fill-
 .touch-editor-stage {position:absolute;left:50%;top:50%;overflow:hidden;background:#05090b;transform-origin:center}
 .touch-editor-frame {position:absolute;overflow:hidden}
 .touch-editor-frame canvas {max-width:none}
-.touch-editor-frame :is(canvas,.touch-editor-idle)[hidden] {display:none}
-.touch-editor-idle {
-  position:absolute;inset:0;margin:auto;width:min(100%,150cqh);height:min(100%,calc(100cqw / 1.5));
-  background:#666;
-}
-.touch-editor-frame {container-type:size}
-.touch-editor-idle-top {margin-top:0}
-.touch-editor-idle img {position:absolute;left:8px;bottom:8px;height:13px;max-width:calc(100% - 16px)}
+
 .touch-editor-grid {
   position:absolute;z-index:0;pointer-events:none;
   background-image:linear-gradient(to right,#dcfff52b 1px,#00000000 1px),

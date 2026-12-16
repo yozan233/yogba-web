@@ -34,7 +34,13 @@ export interface MgbaCoreInit {
     /** A new picture size or aspect, so the host can refit the canvas. */
     onResize?: () => void;
     /** An already rendered frame; the reusable ImageData is only valid synchronously. */
-    onVideoFrame?: (image: ImageData) => void;
+    onVideoFrame?: (image: ImageData, outputSized?: boolean, live?: boolean) => void;
+    /** Physical output geometry for core-composited game frames. */
+    getDisplaySize?: () => {
+        width: number;
+        height: number;
+        dpr: number;
+    } | null;
     /** Called after each batch of emulated frames, with how many ran (a performance counter). */
     onFrames?: (count: number, framerate: number) => void;
     onAudioStateChange?: (state: AudioContextState) => void;
@@ -106,7 +112,7 @@ export declare function extractRom(bytes: Uint8Array, archive?: boolean): Promis
     bytes: Uint8Array;
     name?: string;
 }>;
-export declare function createMgbaIdleSvg(jsUrl: string, wasmUrl: string): Promise<string>;
+export declare function preloadMgbaCore(jsUrl: string, wasmUrl: string): Promise<void>;
 export declare function createMgbaCore(init: MgbaCoreInit): Promise<MgbaCore>;
 export {};
 //# sourceMappingURL=mgba.core.d.ts.map

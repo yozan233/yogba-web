@@ -1,4 +1,4 @@
-import { createMgbaCore, createMgbaIdleSvg, extractRom } from "../mgba/mgba.core.js";
+import { createMgbaCore, preloadMgbaCore, extractRom } from "../mgba/mgba.core.js";
 import { isExtraArchive, openArchiveRom } from "./archive-rom.js";
 import { createSaveSlots } from "./save-slots.js";
 import { createCheatDialog } from "./cheats.js";
@@ -27,53 +27,92 @@ if (assetVersion) {
     jsUrl.searchParams.set("v", assetVersion);
     wasmUrl.searchParams.set("v", assetVersion);
 }
-const idleScreen = $("idle-screen");
 const fullscreenLoadGame = $("fullscreen-load-game");
 const enableAudio = $("enable-audio");
 let needsAudioGesture = false;
-const idleBadge = $("idle-badge");
-const idleArea = idleScreen.parentElement;
-function fitIdleScreen() {
-    const bounds = idleArea.getBoundingClientRect();
-    const lcd = canvas.getBoundingClientRect();
-    const width = Math.min(lcd.width, lcd.height * 1.5);
-    const height = width / 1.5;
-    const topAligned = getComputedStyle(canvas).objectPosition.split(" ")[1] === "0%";
-    const left = lcd.x - bounds.x + (lcd.width - width) / 2;
-    const top = lcd.y - bounds.y + (topAligned ? 0 : (lcd.height - height) / 2);
-    idleScreen.style.left = left + "px";
-    idleScreen.style.top = top + "px";
-    idleScreen.style.width = width + "px";
-    idleScreen.style.height = height + "px";
+const previewCanvas = document.querySelector(".touch-editor-frame canvas");
+let idleActive = false;
+const idleWatermark = new Image();
+// Also used as the source for the separately packed WASM stamp.
+const idleWatermarkSvg = `
+<svg xmlns="http://www.w3.org/2000/svg" width="264" height="100" viewBox="0 0 264 100">
+<defs><linearGradient id="tile" x2="100%" y2="100%" gradientUnits="objectBoundingBox"><stop stop-color="#48c7b5"/><stop offset="1" stop-color="#8ed3ef"/></linearGradient></defs>
+<g opacity=".82"><rect x="1" y="1" width="98" height="98" rx="21" fill="url(#tile)"/><rect x="15" y="13" width="70" height="46" rx="11" fill="#244d60"/><rect x="22" y="20" width="56" height="32" rx="6" fill="#b5eaf6"/>
+<g fill="#e8fff9"><path d="M22 66h8v8h8v8h-8v8h-8v-8h-8v-8h8zM45 74h10v4H45zm0 7h10v4H45z"/><circle cx="73" cy="68" r="4.5"/><circle cx="82" cy="77" r="4.5"/><circle cx="73" cy="86" r="4.5"/><circle cx="64" cy="77" r="4.5"/></g></g>
+<g fill="#d4f6f4" opacity=".86" fill-rule="evenodd" transform="translate(115 0) scale(.63) translate(-116 0)"><path transform="translate(116 77)" d="M11.4,-20L19.7,-20 19.7,-49.7C22.4,-53.2,24.9,-57,26.9,-60.8L18.9,-63.5C14.9,-55.7 8.1,-48 1.4,-43.1 3,-41.5 5.7,-37.7 6.8,-35.9 8.3,-37.2 9.8,-38.6 11.4,-40.1z M10.7,3.8C14,-0.8,16.3,-7.8,18,-13.5L10.1,-16.6C8.6,-11,5.9,-4.7,2.7,-0.6z M33.3,-2.4C29,-2.4,28.2,-2.8,28.2,-5.1L28.2,-17 19.4,-17 19.4,-5C19.4,3,22.1,5.5,32.6,5.5L47,5.5C55.2,5.5 57.8,3.1 59,-6.7 56.6,-7.2 52.8,-8.5 50.9,-9.8 50.5,-3.4 49.9,-2.4 46.4,-2.4z M55.1,-15.2C58.5,-9.6,62.7,-2.1,64.6,2.5L73.1,-0.8C71,-5.4,66.5,-12.7,63.1,-18z M57.2,-47.5C56,-44 54.4,-40.9 52.4,-38.2 50,-41 48.1,-44.1 46.7,-47.5z M71.5,-47.5L71.5,-55.3 49.9,-55.3C50.9,-57.3,51.8,-59.3,52.5,-61.3L44,-63.6C41.6,-56.6,37.2,-49.7,32.2,-44.9L32.2,-54.2 24,-54.2 24,-23.8 32.2,-23.8 32.2,-42.1C34,-40.5 36.1,-38.4 37.1,-37.2 38.4,-38.4 39.8,-39.8 41,-41.3 42.6,-38 44.3,-35 46.4,-32.3 43,-29.6 38.7,-27.6 33.9,-26 35.4,-24.5 37.7,-21.5 38.8,-19.6L35,-22.5 28.9,-17.7C33.5,-14,39.8,-8.6,42.8,-5.3L49.2,-10.9C47,-13.1 43.2,-16.1 39.6,-19 44.3,-20.9 48.6,-23.3 52.3,-26.2 56.6,-22.4 61.7,-19.6 67.9,-17.6 69.1,-20 71.6,-23.6 73.5,-25.4 67.7,-26.9 62.7,-29.3 58.5,-32.3 62,-36.5 64.7,-41.6 66.5,-47.5z"/><path transform="translate(192 77)" d="M30.7,1.1C38.4,1.1,44.9,-2,48.7,-5.6L48.7,-30.7 29,-30.7 29,-21.6 38.8,-21.6 38.8,-10.7C37.2,-9.3 34.5,-8.6 31.9,-8.6 20.9,-8.6 15.4,-15.8 15.4,-27.9 15.4,-39.8 21.8,-47 31.1,-47 36.1,-47 39.2,-45 42,-42.4L47.9,-49.4C44.3,-53.1 38.7,-56.6 30.7,-56.6 15.9,-56.6 4.1,-45.8 4.1,-27.5 4.1,-9 15.6,1.1 30.7,1.1z"/><path transform="translate(246.8 77)" d="M6.8,0L26.6,0C38.9,0 48.2,-5.2 48.2,-16.4 48.2,-23.9 43.7,-28.1 37.7,-29.5L37.7,-29.9C42.5,-31.5 45.3,-36.8 45.3,-41.9 45.3,-52.2 36.6,-55.6 25.2,-55.6L6.8,-55.6z M17.9,-32.9L17.9,-47 24.5,-47C31.2,-47 34.5,-45.1 34.5,-40.2 34.5,-35.8 31.4,-32.9 24.4,-32.9z M17.9,-8.6L17.9,-24.8 25.7,-24.8C33.3,-24.8 37.4,-22.4 37.4,-17 37.4,-11.3 33.2,-8.6 25.7,-8.6z"/><path transform="translate(298.9 77)" d="M18.9,-29C20.6,-34.7,22.2,-41,23.6,-47.1L24,-47.1C25.6,-41.1,27.1,-34.7,28.8,-29L30.5,-22.9 17.3,-22.9z M-0.3,0L11,0 14.9,-14.3 32.9,-14.3 36.8,0 48.4,0 30.5,-55.6 17.5,-55.6z"/></g>
+<g fill="#d4f6f4" opacity=".86" fill-rule="evenodd" transform="translate(115.882 62.75192) scale(0.76286) translate(-115.77 -59.1) translate(115 47) scale(.55) translate(-373 0)"><path transform="translate(373 77)" d="M11.8,0L25,0 30.9,-26.7C31.8,-31,32.5,-35.1,33.2,-39.3L33.5,-39.3C34.2,-35.1,35,-31,35.8,-26.7L41.9,0 55.3,0 65.3,-54.1 55.1,-54.1 50.8,-27.7C50,-22,49.2,-16.3,48.4,-10.4L48,-10.4C46.9,-16.3,45.8,-22.1,44.6,-27.7L38.4,-54.1 29.1,-54.1 22.8,-27.7C21.7,-22,20.5,-16.3,19.4,-10.4L19.1,-10.4C18.3,-16.3,17.4,-22,16.6,-27.7L12.3,-54.1 1.4,-54.1z"/><path transform="translate(440.8 77)" d="M6.6,0L40.6,0 40.6,-9.1 17.4,-9.1 17.4,-23.5 36.4,-23.5 36.4,-32.6 17.4,-32.6 17.4,-45 39.8,-45 39.8,-54.1 6.6,-54.1z"/><path transform="translate(486.7 77)" d="M6.6,0L25.9,0C37.8,0 46.9,-5 46.9,-15.9 46.9,-23.2 42.6,-27.3 36.7,-28.7L36.7,-29.1C41.3,-30.7 44.1,-35.8 44.1,-40.7 44.1,-50.8 35.6,-54.1 24.5,-54.1L6.6,-54.1z M17.4,-32L17.4,-45.8 23.9,-45.8C30.4,-45.8 33.6,-43.9 33.6,-39.1 33.6,-34.8 30.6,-32 23.7,-32z M17.4,-8.3L17.4,-24.1 25,-24.1C32.4,-24.1 36.4,-21.8 36.4,-16.6 36.4,-10.9 32.3,-8.3 25,-8.3z"/><circle cx="549" cy="50.00000" r="6.8"/><path transform="translate(6 0) translate(559 77)" d="M16.1,0L29.1,0 45.6,-54.1 34.6,-54.1 27.6,-27.7C25.9,-21.8,24.7,-16.4,23,-10.3L22.6,-10.3C21,-16.4,19.8,-21.8,18.1,-27.7L10.9,-54.1 -0.4,-54.1z"/><path transform="translate(6 0) translate(605.1 77)" d="M6,0L38.5,0 38.5,-8.7 28.3,-8.7 28.3,-54.1 20.4,-54.1C16.9,-51.9,13.2,-50.5,7.8,-49.5L7.8,-42.9 17.6,-42.9 17.6,-8.7 6,-8.7z"/><path transform="translate(6 0) translate(649.1 77)" d="M11.8,1C15.7,1 18.5,-2 18.5,-6 18.5,-10 15.7,-13 11.8,-13 8,-13 5.2,-10 5.2,-6 5.2,-2 8,1 11.8,1z"/><path transform="translate(6 0) translate(673.8 77)" d="M21.5,1C32.6,1 39.8,-8.6 39.8,-27.2 39.8,-45.8 32.6,-55 21.5,-55 10.5,-55 3.2,-45.9 3.2,-27.2 3.2,-8.6 10.5,1 21.5,1z M21.5,-7.4C16.9,-7.4 13.4,-12 13.4,-27.2 13.4,-42.3 16.9,-46.7 21.5,-46.7 26.2,-46.7 29.6,-42.3 29.6,-27.2 29.6,-12 26.2,-7.4 21.5,-7.4z"/></g>
+</svg>
+`;
+
+function drawIdleCanvas(surface) {
+    const width = Math.min(surface.clientWidth, surface.clientHeight * 1.5);
+    if (!width) return false;
+    // Bound the off-screen backing size on extreme viewport/DPR combinations.
+    const dpr = window.devicePixelRatio || 1;
+    const units = Math.min(1182, Math.max(1, Math.round(width * dpr / 3)));
+    const pixelWidth = units * 3;
+    const pixelHeight = units * 2;
+    if (surface.width !== pixelWidth) surface.width = pixelWidth;
+    if (surface.height !== pixelHeight) surface.height = pixelHeight;
+    const ctx = surface.getContext("2d", { alpha: false });
+    if (!ctx) return false;
+    surface.style.imageRendering = "auto";
+    // Same 130-degree gradient and insets as the original idle cover.
+    const dx = 0.76604444, dy = 0.64278761;
+    const span = dx * pixelWidth + dy * pixelHeight;
+    const gradient = ctx.createLinearGradient(0, 0, dx * span, dy * span);
+    gradient.addColorStop(0.05, "#08696f");
+    gradient.addColorStop(0.51, "#107d90");
+    gradient.addColorStop(1, "#528cd8");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, pixelWidth, pixelHeight);
+    if (idleWatermark.naturalWidth && idleWatermark.naturalHeight) {
+        const ratio = pixelWidth / width;
+        const compact = document.documentElement.classList.contains("compact-layout");
+        const markHeight = (compact ? 15 : Math.min(32, Math.max(22, window.innerWidth * 0.04))) * ratio;
+        const markWidth = markHeight * idleWatermark.naturalWidth / idleWatermark.naturalHeight;
+        ctx.save();
+        ctx.globalAlpha = 0.56;
+        ctx.drawImage(idleWatermark, pixelWidth - 20 * ratio - markWidth, 16 * ratio, markWidth, markHeight);
+        ctx.restore();
+    }
+    return true;
 }
-const idleObserver = new ResizeObserver(fitIdleScreen);
-const idleSvg = createMgbaIdleSvg(jsUrl.href, wasmUrl.href).then(svg => {
-    const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
-    const badge = root.querySelector("svg");
-    const background = root.querySelector("rect")?.getAttribute("fill");
-    if (!badge || !background) throw new Error("Incomplete WASM idle screen");
-    badge.removeAttribute("x");
-    badge.removeAttribute("y");
-    idleScreen.style.backgroundColor = background;
-    const markup = new XMLSerializer().serializeToString(badge);
-    idleBadge.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(markup);
-    return idleBadge.decode();
-}).then(() => true).catch(error => {
-    console.warn("[yoGBA] Idle screen unavailable:", error);
-    return false;
+
+function presentIdle() {
+    if (idleActive && drawIdleCanvas(canvas)) presenter?.presentIdle();
+}
+
+function redrawIdlePreview() {
+    if (idleActive) drawIdleCanvas(previewCanvas);
+}
+
+const idleObserver = new ResizeObserver(presentIdle);
+const idlePreviewObserver = new ResizeObserver(redrawIdlePreview);
+idlePreviewObserver.observe(previewCanvas);
+window.addEventListener("resize", () => {
+    presentIdle();
+    redrawIdlePreview();
+});
+idleWatermark.addEventListener("load", () => {
+    presentIdle();
+    redrawIdlePreview();
+});
+idleWatermark.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(idleWatermarkSvg.trim());
+
+// Warm the core in parallel, with no dependency from the idle artwork.
+preloadMgbaCore(jsUrl.href, wasmUrl.href).catch(error => {
+    console.warn("[yoGBA] WASM preload failed:", error);
 });
 function showIdleScreen() {
-    if (!instance) {
-        delete document.body.dataset.system;
-        presenter?.reset();
-    }
     fullscreenLoadGame.hidden = Boolean(instance);
-    idleSvg.then(ready => {
-        if (instance || !ready) return;
-        fitIdleScreen();
-        idleScreen.hidden = false;
-        idleObserver.observe(canvas);
-    });
+    if (instance) return;
+    delete document.body.dataset.system;
+    presenter?.reset();
+    idleActive = true;
+    presentIdle();
+    redrawIdlePreview();
+    idleObserver.observe(canvas);
 }
 
 const start = $("start");
@@ -95,6 +134,9 @@ keepAudioButton.setAttribute("aria-pressed", String(keepAudioSpeed));
 const status = $("status");
 const fps = $("fps");
 const saveImport = $("save-import");
+const fileFormatDialog = $("file-format-dialog");
+const seenFileFormats = new Set();
+let fileFormatRequest;
 const touchPad = $("touch-pad");
 const touchDpad = touchPad.querySelector(".dpad");
 const touchSystemKeys = [...touchPad.querySelectorAll('[data-control="select"],[data-control="start"]')];
@@ -369,6 +411,9 @@ async function startGame(selectedRom = rom.files[0], showAudioPrompt = false) {
         // A separate OPFS directory avoids collisions with existing GBA names.
         activeSavePath = (isGb ? "mgba-gb/" : "mgba/") + namespace;
 
+        if (idleActive) presenter?.holdIdle();
+        idleActive = false;
+        idleObserver.disconnect();
         instance = await createMgbaCore({
             canvas,
             jsUrl: jsUrl.href,
@@ -392,6 +437,7 @@ async function startGame(selectedRom = rom.files[0], showAudioPrompt = false) {
                 gamepads: false,
             },
             onVideoFrame: presenter?.present,
+            getDisplaySize: presenter?.displaySize,
             onFrames: recordFrames,
             onAudioStateChange: showAudioPrompt ? state => {
                 if (sequence !== startupSequence || audioActivated) return;
@@ -402,8 +448,8 @@ async function startGame(selectedRom = rom.files[0], showAudioPrompt = false) {
         });
 
         document.body.dataset.system = instance.system;
-        slots = createSaveSlots({ core: instance, canvas, path: activeSavePath, gameName: activeGameName,
-            dialog: saveDialog, notify: showStatus, present: presenter?.present });
+        slots = createSaveSlots({ core: instance, path: activeSavePath, gameName: activeGameName,
+            dialog: saveDialog, notify: showStatus });
 
         applyBindings();
         setSpeedOption(normalSpeed);
@@ -422,9 +468,7 @@ async function startGame(selectedRom = rom.files[0], showAudioPrompt = false) {
         cheats.bind(instance, activeSavePath);
         instance.start();
         syncOverlayPause();
-        idleScreen.hidden = true;
         fullscreenLoadGame.hidden = true;
-        idleObserver.disconnect();
         gameTitle.textContent = '悠GBA - ' + selectedRom.name;
         document.title = gameTitle.textContent;
         start.textContent = "暂停";
@@ -599,7 +643,7 @@ function syncOverlayPause() {
     // Keep a temporary hold separate from manual pause and tie it to this ROM.
     if (overlayPausedCore !== instance) overlayPausedCore = null;
     if (!instance) return;
-    if (activeFilePicker || !speedMenu.hidden || mobileMenu.open || keyDialog.open || !loadSourceMenu.hidden || loadLinkDialog.open || cheatDialog.open || touchEditorDialog.open) {
+    if (activeFilePicker || !speedMenu.hidden || mobileMenu.open || keyDialog.open || !loadSourceMenu.hidden || loadLinkDialog.open || cheatDialog.open || touchEditorDialog.open || fileFormatDialog.open) {
         if (overlayPausedCore) return;
         overlayPausedCore = instance;
         releaseSources();
@@ -617,6 +661,7 @@ function syncOverlayPause() {
 const touchLayoutEditor = createTouchLayout({
     pad: touchPad, dialog: touchEditorDialog, canvas,
     hasGame: () => Boolean(instance),
+    drawIdlePreview: redrawIdlePreview,
     onOpen() {
         applyControlMode();
         syncOverlayPause();
@@ -824,7 +869,7 @@ function toggleLoadSourceMenu(trigger) {
 
 $("choose-game-file").addEventListener("click", () => {
     closeLoadSourceMenu(true, false);
-    chooseRom();
+    showFileFormat("rom", chooseRom);
     syncOverlayPause();
 });
 loadSourceMenu.addEventListener("keydown", event => {
@@ -1030,6 +1075,55 @@ for (const type of ["keydown", "keyup"]) {
     loadLinkDialog.addEventListener(type, event => event.stopPropagation());
 }
 
+function showFileFormat(kind, openPicker) {
+    if (activeFilePicker || fileFormatDialog.open) return;
+    const isRom = kind === "rom";
+    const isGb = instance?.system === "gb";
+    const key = "yogba-file-format-" + (isRom ? "rom" : isGb ? "save-gb" : "save-gba") + "-seen";
+    let seen = seenFileFormats.has(key);
+    try { seen ||= localStorage.getItem(key) === "1"; } catch { /* optional */ }
+    if (seen || !document.documentElement.classList.contains("mobile-device")
+        || typeof fileFormatDialog.showModal !== "function") {
+        openPicker();
+        return;
+    }
+
+    $("file-format-title").textContent = isRom ? "支持的游戏文件" : "支持的存档文件";
+    $("file-format-summary").textContent = isRom
+        ? "支持 .gba、.gb、.gbc，也可以直接选择装有游戏的 zip、7z、rar 压缩包。"
+        : "请先打开对应游戏，再选择要导入的存档。";
+    const detail = $("file-format-detail");
+    detail.hidden = !isRom;
+    detail.textContent = isRom ? "压缩包内需包含受支持的游戏文件，无需手动解压。" : "";
+    $("file-format-save-list").hidden = isRom;
+    if (!isRom) {
+        $("file-format-mgba").textContent = isGb ? "mGBA：.ss0～.ss9" : "mGBA：.ss0～.ss10";
+        for (const entry of fileFormatDialog.querySelectorAll("[data-gba-save-format]")) entry.hidden = isGb;
+    }
+    fileFormatRequest = { key, openPicker };
+    fileFormatDialog.showModal();
+    syncOverlayPause();
+}
+
+$("file-format-choose").addEventListener("click", () => {
+    const request = fileFormatRequest;
+    if (!request || !fileFormatDialog.open) return;
+    seenFileFormats.add(request.key);
+    try { localStorage.setItem(request.key, "1"); } catch { /* optional */ }
+    fileFormatDialog.close();
+    // Keep the file picker on the button's user-activation stack, including iOS.
+    request.openPicker();
+    syncOverlayPause();
+});
+$("file-format-cancel").addEventListener("click", () => fileFormatDialog.close());
+fileFormatDialog.addEventListener("close", () => {
+    fileFormatRequest = null;
+    syncOverlayPause();
+});
+for (const type of ["keydown", "keyup"]) {
+    fileFormatDialog.addEventListener(type, event => event.stopPropagation());
+}
+
 function chooseFile(input, onFile) {
     if (activeFilePicker || navigator.userActivation?.isActive === false) return;
     activeFilePicker = input;
@@ -1232,6 +1326,11 @@ $("save-export").addEventListener('click', async () => {
 });
 
 saveImport.addEventListener('click', () => {
+    if (instance) showFileFormat("save", chooseSaveImport);
+});
+
+function chooseSaveImport() {
+    if (!instance) return;
     const picker = document.createElement('input');
     picker.type = 'file';
     picker.accept = saveImportAccept(instance?.system);
@@ -1276,7 +1375,7 @@ saveImport.addEventListener('click', () => {
             canvas.focus();
         }
     });
-});
+}
 
 // Like the Android pad, each pointer captures its first key group. A single
 // pointer can slide within that group, but never generates diagonal inputs.

@@ -203,21 +203,20 @@ async function instantiateMgbaModule(jsUrl, wasmUrl) {
         },
     });
 }
-const idleModules = new Map();
-export async function createMgbaIdleSvg(jsUrl, wasmUrl) {
+const preloadedModules = new Map();
+export async function preloadMgbaCore(jsUrl, wasmUrl) {
     const key = JSON.stringify([jsUrl, wasmUrl]);
-    let pending = idleModules.get(key);
+    let pending = preloadedModules.get(key);
     if (!pending) {
         pending = instantiateMgbaModule(jsUrl, wasmUrl);
-        idleModules.set(key, pending);
+        preloadedModules.set(key, pending);
     }
     try {
-        const mod = await pending;
-        return mod.UTF8ToString(mod._mgbawasm_idle_svg());
+        await pending;
     }
     catch (error) {
-        if (idleModules.get(key) === pending)
-            idleModules.delete(key);
+        if (preloadedModules.get(key) === pending)
+            preloadedModules.delete(key);
         throw error;
     }
 }
@@ -279,8 +278,8 @@ export async function createMgbaCore(init) {
     const jsUrl = init.jsUrl ?? new URL('./mgba.js', import.meta.url).href;
     const wasmUrl = init.wasmUrl ?? new URL('./mgba.wasm', jsUrl).href;
     const key = JSON.stringify([jsUrl, wasmUrl]);
-    const preloaded = idleModules.get(key);
-    idleModules.delete(key);
+    const preloaded = preloadedModules.get(key);
+    preloadedModules.delete(key);
     const mod = await (preloaded?.catch(() => instantiateMgbaModule(jsUrl, wasmUrl)) ?? instantiateMgbaModule(jsUrl, wasmUrl));
     // ----------------------------------------------------------------- boot
     mod._mgbawasm_init();
@@ -312,11 +311,22 @@ export async function createMgbaCore(init) {
             throw new Error('mgba: ROM load failed — is this a valid .gba/.gb/.gbc cartridge image?');
         }
     };
-    bootCore();
+    function releaseModule() {
+        mod._mgbawasm_unload();
+        if (!preloadedModules.has(key))
+            preloadedModules.set(key, Promise.resolve(mod));
+    }
+    try {
+        bootCore();
+    }
+    catch (error) {
+        releaseModule();
+        throw error;
+    }
     const platform = mod._mgbawasm_platform();
     const system = platform === PLATFORM_GB ? 'gb' : 'gba';
     if (init.expectedSystem && system !== init.expectedSystem) {
-        mod._mgbawasm_unload();
+        releaseModule();
         throw new Error('ROM 内容与文件扩展名不匹配');
     }
     // Without a BIOS image mGBA runs its high-level replacement, which has no
@@ -690,11 +700,9 @@ export async function createMgbaCore(init) {
     // --------------------------------------------------------------- render
     // Geometry is read from the core every frame: it is 240x160 on GBA, 160x144
     // on Game Boy, and 256x224 the moment a Super Game Boy border appears.
-    let imageData = null;
     let lastW = 0;
     let lastH = 0;
     // Previous frame, kept only while interframe blending is on.
-    let prevFrame = null;
     /**
      * Publishes the presentation ratio two ways.
      *
@@ -715,45 +723,119 @@ export async function createMgbaCore(init) {
         canvas.style.aspectRatio = fourThirds ? '4 / 3' : `${lastW} / ${lastH}`;
         canvas.style.setProperty('--mgba-aspect', String(fourThirds ? 4 / 3 : lastW / lastH));
     };
-    const renderFrame = () => {
+    let startupCleanRaf = 0;
+    let hasPresented = false;
+    let displayImage = null;
+    let displaySerial = -1;
+    let zeroCopyDisplay = true;
+    let fallbackCssW = 0, fallbackCssH = 0;
+    const cancelStartupClean = () => {
+        if (startupCleanRaf)
+            cancelAnimationFrame(startupCleanRaf);
+        startupCleanRaf = 0;
+    };
+    const cleanAfterStartup = () => {
+        startupCleanRaf = 0;
+        if (mod._mgbawasm_display_remaining() > 0) {
+            startupCleanRaf = requestAnimationFrame(cleanAfterStartup);
+        }
+        else {
+            renderFrame();
+        }
+    };
+    const renderFrame = (live = false) => {
+        const visible = document.visibilityState !== "hidden";
+        // Auto-restore and its PNG preview do not start the presentation clock.
+        if (!hasPresented && (!live || !visible))
+            return;
         const w = mod._mgbawasm_video_width();
         const h = mod._mgbawasm_video_height();
         if (w <= 0 || h <= 0)
             return;
-        if (w !== lastW || h !== lastH || !imageData) {
-            canvas.width = w;
-            canvas.height = h;
-            imageData = ctx2d.createImageData(w, h);
+        if (w !== lastW || h !== lastH) {
             lastW = w;
             lastH = h;
-            prevFrame = null;
+            if (init.onVideoFrame) {
+                canvas.width = w;
+                canvas.height = h;
+            }
             applyAspect();
             init.onResize?.();
         }
-        const ptr = mod._mgbawasm_video_ptr();
-        const src = mod.HEAPU8.subarray(ptr, ptr + w * h * 4);
-        if (opts.interframeBlending) {
-            // The unlit GBA/GB LCDs were slow enough that a sprite drawn every other
-            // frame read as half-transparent. Averaging consecutive frames restores
-            // that, and is what the effect is on every other frontend too.
-            const dst = imageData.data;
-            if (prevFrame && prevFrame.length === src.length) {
-                for (let i = 0; i < src.length; i++) {
-                    dst[i] = (src[i] + prevFrame[i]) >> 1;
+        const display = init.getDisplaySize?.();
+        if (init.getDisplaySize && !display)
+            return;
+        const rect = display ? null : canvas.getBoundingClientRect();
+        const dpr = display?.dpr ?? (window.devicePixelRatio || 1);
+        if (rect) {
+            // A bare canvas can use backing-store attributes as CSS dimensions.
+            // Preserve its logical size instead of multiplying by DPR on every frame.
+            if (!fallbackCssW || Math.abs(rect.width - canvas.width) > 1)
+                fallbackCssW = rect.width || w * 2;
+            if (!fallbackCssH || Math.abs(rect.height - canvas.height) > 1)
+                fallbackCssH = rect.height || h * 2;
+        }
+        const aspect = opts.aspect === '4:3' ? 4 / 3 : w / h;
+        const cssW = Math.min(fallbackCssW, fallbackCssH * aspect);
+        const width = Math.max(1, display?.width ?? Math.round(cssW * dpr));
+        const height = Math.max(1, display?.height ?? Math.round(cssW * dpr / aspect));
+        const cap = Math.min(1, 4096 / width, 4096 / height, Math.sqrt(8388608 / (width * height)));
+        const dw = Math.max(1, Math.floor(width * cap)), dh = Math.max(1, Math.floor(height * cap));
+        const ptr = mod._mgbawasm_display_frame(dw, dh, dpr * cap, window.innerWidth, document.documentElement.classList.contains("compact-layout") ? 1 : 0, opts.interframeBlending ? 1 : 0);
+        if (!ptr)
+            return;
+        const serial = mod._mgbawasm_display_serial();
+        if (!displayImage || !displayImage.data.byteLength || serial !== displaySerial) {
+            const heap = mod.HEAPU8.buffer, length = dw * dh * 4;
+            if (!(heap instanceof ArrayBuffer))
+                zeroCopyDisplay = false;
+            if (zeroCopyDisplay && heap instanceof ArrayBuffer && (!displayImage || displayImage.data.buffer !== heap ||
+                displayImage.data.byteOffset !== ptr || displayImage.width !== dw || displayImage.height !== dh)) {
+                try {
+                    displayImage = new ImageData(new Uint8ClampedArray(heap, ptr, length), dw, dh);
+                }
+                catch {
+                    zeroCopyDisplay = false;
+                    displayImage = null;
                 }
             }
-            else {
-                dst.set(src);
+            if (!zeroCopyDisplay) {
+                if (!displayImage || displayImage.width !== dw || displayImage.height !== dh) {
+                    displayImage = ctx2d.createImageData(dw, dh);
+                }
+                displayImage.data.set(mod.HEAPU8.subarray(ptr, ptr + length));
             }
-            prevFrame = Uint8ClampedArray.from(src);
+            displaySerial = serial;
+            hasPresented = true;
+            if (displayImage) {
+                if (init.onVideoFrame)
+                    init.onVideoFrame(displayImage, true, live && visible);
+                else {
+                    if (canvas.width !== dw || canvas.height !== dh) {
+                        canvas.width = dw;
+                        canvas.height = dh;
+                    }
+                    ctx2d.putImageData(displayImage, 0, 0);
+                }
+            }
         }
-        else {
-            imageData.data.set(src);
-            prevFrame = null;
+        if (mod._mgbawasm_display_remaining() > 0) {
+            if (!startupCleanRaf)
+                startupCleanRaf = requestAnimationFrame(cleanAfterStartup);
         }
-        ctx2d.putImageData(imageData, 0, 0);
-        init.onVideoFrame?.(imageData);
+        else
+            cancelStartupClean();
     };
+    let refitRaf = 0;
+    const refitDisplay = () => {
+        if (refitRaf || !hasPresented)
+            return;
+        refitRaf = requestAnimationFrame(() => { refitRaf = 0; renderFrame(); });
+    };
+    const displayObserver = new ResizeObserver(refitDisplay);
+    displayObserver.observe(canvas);
+    window.addEventListener('resize', refitDisplay);
+    document.addEventListener('fullscreenchange', refitDisplay);
     // ------------------------------------------------------------ main loop
     // Audio-clocked pacing: keep ~90ms of audio queued ahead of the worklet's
     // consumption. While the AudioContext is suspended (no consumption), fall
@@ -793,7 +875,6 @@ export async function createMgbaCore(init) {
         normalAudioActive = false;
         turboAudioAt = undefined;
         turboAudioFrames = 0;
-        prevFrame = null;
         sink.port.postMessage({ reset: ++audioGeneration });
         syncCoreRate();
         releaseKeys();
@@ -997,7 +1078,7 @@ export async function createMgbaCore(init) {
         rafId = requestAnimationFrame(tick);
         if (playbackSpeed === Infinity) {
             if (unlimitedFramePending)
-                renderFrame();
+                renderFrame(true);
             unlimitedFramePending = false;
             pumpBgm(audioCtx.state === 'running' && audioClockAdvancing(now));
             queueUnlimited();
@@ -1041,7 +1122,7 @@ export async function createMgbaCore(init) {
             completed = runFrames(frames, !displayPaced || audioActive, budget);
             if (budget)
                 normalFrameDebt = Math.min(normalFrameDebt + frames - completed, playbackSpeed);
-            renderFrame();
+            renderFrame(completed > 0);
             init.onFrames?.(completed, framerate);
         }
         if (audioActive)
@@ -1080,9 +1161,7 @@ export async function createMgbaCore(init) {
             applyAspect();
             init.onResize?.();
         },
-        interframeBlending: () => {
-            prevFrame = null;
-        },
+        interframeBlending: refitDisplay,
         volume: (value) => {
             gain.gain.value = Math.max(0, Math.min(1, Number(value)));
         },
@@ -1341,9 +1420,10 @@ export async function createMgbaCore(init) {
                 throw error;
             }
         },
-        snapshot() {
-            // The 2D canvas keeps the last frame drawn, paused or not.
-            return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob), 'image/png'));
+        async snapshot() {
+            const ptr = mod._mgbawasm_snapshot_png();
+            const size = mod._mgbawasm_snapshot_png_size();
+            return ptr && size ? new Blob([mod.HEAPU8.slice(ptr, ptr + size)], { type: "image/png" }) : null;
         },
         persistSram,
         exportBattery: (withRtc = false) => cloneSram(withRtc),
@@ -1360,6 +1440,12 @@ export async function createMgbaCore(init) {
         importRtc,
         setControls,
         async destroy() {
+            displayObserver.disconnect();
+            window.removeEventListener("resize", refitDisplay);
+            document.removeEventListener("fullscreenchange", refitDisplay);
+            if (refitRaf)
+                cancelAnimationFrame(refitRaf);
+            cancelStartupClean();
             running = false;
             unlimitedChannel.port1.close();
             unlimitedChannel.port2.close();
@@ -1388,7 +1474,8 @@ export async function createMgbaCore(init) {
             gain.disconnect();
             await audioCtx.close().catch(() => { });
             mod._free(audioPtr);
-            mod._mgbawasm_unload();
+            // Keep the presentation clock on the same WASM instance across ROMs.
+            releaseModule();
         },
     };
 }

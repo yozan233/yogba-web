@@ -10,6 +10,8 @@
         /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
         (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
+    root.classList.toggle("mobile-device", Boolean(mobileHint));
+
     function refresh() {
         const touch = Boolean(mobileHint || coarse.matches);
         root.classList.toggle("touch-device", touch);
